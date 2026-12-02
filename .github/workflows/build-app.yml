@@ -1,0 +1,325 @@
+name: Build Fire TV app
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-app.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write the Android project
+        run: |
+          mkdir -p android/app/src/main/java/com/betoverlay/tv
+          cd android
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "BetOverlay"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' apply false }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2g
+          android.useAndroidX=false
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.betoverlay.tv'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.betoverlay.tv"
+                  minSdk 22
+                  targetSdk 30
+                  versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+                  versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "1")
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              lint { abortOnError false; checkReleaseBuilds false }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+              <uses-feature android:name="android.software.leanback" android:required="false" />
+              <application
+                  android:label="Bet Overlay"
+                  android:icon="@android:drawable/sym_def_app_icon"
+                  android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                          <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <activity android:name=".PanelActivity" android:exported="false" />
+                  <service android:name=".OverlayService" android:exported="false" />
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/betoverlay/tv/Config.java <<'EOF'
+          package com.betoverlay.tv;
+
+          final class Config {
+              static final String PANEL_URL = "https://fridaynighttrader-oss.github.io/bet-overlay/tv.html";
+              private Config() {}
+          }
+          EOF
+
+          cat > app/src/main/java/com/betoverlay/tv/MainActivity.java <<'EOF'
+          package com.betoverlay.tv;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.provider.Settings;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+
+          public class MainActivity extends Activity {
+              private TextView status;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setPadding(96, 64, 96, 64);
+                  root.setBackgroundColor(Color.rgb(11, 12, 11));
+
+                  TextView title = new TextView(this);
+                  title.setText("Bet Overlay");
+                  title.setTextSize(34);
+                  title.setTextColor(Color.rgb(238, 240, 236));
+                  root.addView(title);
+
+                  status = new TextView(this);
+                  status.setTextSize(18);
+                  status.setTextColor(Color.rgb(154, 162, 154));
+                  status.setPadding(0, 12, 0, 28);
+                  root.addView(status);
+
+                  Button pair = button("Pair your phone / full-screen panel", v -> startActivity(new Intent(this, PanelActivity.class)));
+                  root.addView(pair);
+                  root.addView(button("Allow display over other apps", v -> requestOverlay()));
+                  root.addView(button("Start overlay", v -> startOverlay()));
+                  root.addView(button("Stop overlay", v -> {
+                      stopService(new Intent(this, OverlayService.class));
+                      updateStatus("Overlay stopped.");
+                  }));
+                  setContentView(root);
+                  pair.requestFocus();
+              }
+
+              @Override
+              protected void onResume() {
+                  super.onResume();
+                  updateStatus(null);
+              }
+
+              private Button button(String text, View.OnClickListener l) {
+                  Button b = new Button(this);
+                  b.setText(text);
+                  b.setAllCaps(false);
+                  b.setTextSize(20);
+                  b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+                  b.setOnClickListener(l);
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  p.setMargins(0, 8, 0, 8);
+                  b.setLayoutParams(p);
+                  return b;
+              }
+
+              private boolean canDraw() {
+                  return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this);
+              }
+
+              private void updateStatus(String extra) {
+                  String s = canDraw()
+                          ? "Display over other apps: allowed."
+                          : "Display over other apps: not allowed yet. Use the second button, or the computer command from the setup guide.";
+                  status.setText(extra == null ? s : extra + "\n" + s);
+              }
+
+              private void requestOverlay() {
+                  if (canDraw()) { updateStatus("Already allowed."); return; }
+                  try {
+                      startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                  } catch (Exception e) {
+                      updateStatus("This Fire TV has no on-screen setting for it. Use the computer command from the setup guide:\nadb shell appops set com.betoverlay.tv SYSTEM_ALERT_WINDOW allow");
+                  }
+              }
+
+              private void startOverlay() {
+                  if (!canDraw()) { updateStatus("Allow display over other apps first."); return; }
+                  Intent i = new Intent(this, OverlayService.class);
+                  if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                  Intent home = new Intent(Intent.ACTION_MAIN);
+                  home.addCategory(Intent.CATEGORY_HOME);
+                  home.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                  startActivity(home);
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/betoverlay/tv/PanelActivity.java <<'EOF'
+          package com.betoverlay.tv;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class PanelActivity extends Activity {
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  web.setWebViewClient(new WebViewClient());
+                  setContentView(web);
+                  web.loadUrl(Config.PANEL_URL);
+                  web.requestFocus();
+              }
+
+              @Override
+              protected void onDestroy() {
+                  if (web != null) web.destroy();
+                  super.onDestroy();
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/betoverlay/tv/OverlayService.java <<'EOF'
+          package com.betoverlay.tv;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.Service;
+          import android.content.Intent;
+          import android.graphics.Color;
+          import android.graphics.PixelFormat;
+          import android.os.Build;
+          import android.os.IBinder;
+          import android.view.WindowManager;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          public class OverlayService extends Service {
+              private WindowManager wm;
+              private WebView web;
+
+              @Override
+              public void onCreate() {
+                  super.onCreate();
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      NotificationManager nm = getSystemService(NotificationManager.class);
+                      nm.createNotificationChannel(new NotificationChannel("overlay", "Bet overlay", NotificationManager.IMPORTANCE_LOW));
+                      Notification n = new Notification.Builder(this, "overlay")
+                              .setContentTitle("Bet overlay is on")
+                              .setSmallIcon(android.R.drawable.ic_menu_info_details)
+                              .build();
+                      startForeground(1, n);
+                  }
+                  wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  web.setWebViewClient(new WebViewClient());
+                  web.setBackgroundColor(Color.TRANSPARENT);
+                  int type = Build.VERSION.SDK_INT >= 26
+                          ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                          : WindowManager.LayoutParams.TYPE_PHONE;
+                  WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                          WindowManager.LayoutParams.MATCH_PARENT,
+                          WindowManager.LayoutParams.MATCH_PARENT,
+                          type,
+                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                  | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                  | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                          PixelFormat.TRANSLUCENT);
+                  wm.addView(web, p);
+                  web.loadUrl(Config.PANEL_URL + "?mode=overlay");
+              }
+
+              @Override
+              public int onStartCommand(Intent intent, int flags, int startId) {
+                  return START_STICKY;
+              }
+
+              @Override
+              public void onDestroy() {
+                  if (web != null) {
+                      try { wm.removeView(web); } catch (Exception ignored) {}
+                      web.destroy();
+                      web = null;
+                  }
+                  super.onDestroy();
+              }
+
+              @Override
+              public IBinder onBind(Intent intent) { return null; }
+          }
+          EOF
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build the app
+        working-directory: android
+        run: gradle :app:assembleDebug --no-daemon --stacktrace
+
+      - name: Name the file
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk bet-overlay.apk
+
+      - name: Publish as the latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: app-${{ github.run_number }}
+          name: Fire TV app ${{ github.run_number }}
+          make_latest: true
+          files: bet-overlay.apk
