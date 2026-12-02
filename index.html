@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Add a Bet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#111312;--ink:#eef0ec;--mute:#9aa29a;--line:#2a2e2b;--panel:#1a1d1b;--acc:#b8f34a;--red:#ff5b4f;--amber:#ffb020}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif}
+main{max-width:520px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+h1{font:700 40px/1.05 "Barlow Condensed",sans-serif;margin:0 0 4px}
+h2{font:600 17px/1.3 Inter,sans-serif;margin:26px 0 8px}
+.sub,.note{color:var(--mute);font-size:14px;margin:0 0 14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+.drop{display:block;border:2px dashed #3a403b;border-radius:12px;padding:26px 16px;text-align:center;cursor:pointer;background:var(--panel)}
+.drop strong{display:block;font-size:17px}.drop span{color:var(--mute);font-size:14px}
+button{font:500 15px Inter,sans-serif;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;min-height:44px}
+button.pri{background:var(--acc);color:#122;border-color:var(--acc)}
+button.small{min-height:36px;padding:6px 10px;font-size:13px}
+input,select{font:16px Inter,sans-serif;padding:8px 9px;border-radius:8px;border:1px solid var(--line);background:#0d0f0e;color:var(--ink);width:100%}
+label{font-size:12px;color:var(--mute);display:grid;gap:3px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.leg{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.leghead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:600}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.status{font-size:14px;color:var(--mute);min-height:1.4em;margin-top:10px}
+.err{color:var(--red)}.ok{color:var(--acc)}.warn{color:var(--amber)}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+.bet{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.bet .m{font-size:13px;color:var(--mute)}
+.code{font-family:ui-monospace,Menlo,monospace;font-size:13px;overflow-wrap:anywhere;background:#0d0f0e;padding:8px;border-radius:8px;border:1px solid var(--line)}
+details summary{cursor:pointer;color:var(--mute);font-size:14px}
+pre{white-space:pre-wrap;font-size:12px;color:var(--mute);max-height:200px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+  <h1>Add a bet</h1>
+  <p class="sub">Choose a bet slip screenshot. It's read on your phone, then you check each leg before it goes to your TV.</p>
+
+  <div id="noRoom" class="card" hidden>
+    <strong>Not paired yet</strong>
+    <p class="note" style="margin:6px 0 10px">Scan the code on your TV overlay to pair this phone, or start a new room and pair the TV to it.</p>
+    <button class="pri" id="newRoom">Start a new room</button>
+  </div>
+
+  <div id="app" hidden>
+    <label class="drop" for="file"><strong>Tap to choose a bet slip screenshot</strong><span>Pick it from your photos</span></label>
+    <input type="file" id="file" accept="image/*" hidden>
+    <div class="bar" id="barBox" hidden><i id="bar"></i></div>
+    <div class="status" id="st"></div>
+
+    <form id="slipForm" class="card" style="margin-top:14px" hidden>
+      <div class="grid2">
+        <label>Slip type<select id="slipType"><option value="parlay">Parlay</option><option value="straight">Straight bet</option></select></label>
+        <label>Stake ($)<input id="slipStake" inputmode="decimal"></label>
+        <label>To win ($)<input id="slipToWin" inputmode="decimal" placeholder="Worked out from odds"></label>
+      </div>
+      <div id="legs"></div>
+      <div class="btns"><button type="button" class="small" id="addLeg">Add a leg</button></div>
+      <div class="status" id="formErr"></div>
+      <div class="btns"><button class="pri" type="submit" id="save">Send to TV</button><button type="button" id="discard">Discard</button></div>
+      <details style="margin-top:12px"><summary>What the reader saw</summary><pre id="raw"></pre></details>
+    </form>
+
+    <div class="btns"><button id="manual">Enter a bet by hand</button></div>
+
+    <h2>On your TV</h2>
+    <div id="list" class="card"><p class="note" style="margin:0">Loading…</p></div>
+
+    <h2>Pairing</h2>
+    <p class="note">This phone and your TV share a private room code. Anyone with the code can see and add bets in it, so keep it to yourself.</p>
+    <div class="code" id="roomCode"></div>
+    <div class="btns"><button class="small" id="copyLink">Copy pairing link</button><button class="small" id="unpair">Unpair this phone</button></div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+{
+const SUPABASE_URL = "https://gpmudijdszayfwoisuvk.supabase.co";
+const SUPABASE_KEY = "sb_publishable_vjzJ28LgNrObHnfQ9VTa7A_7gDuFxgg";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const minus = v => String(v ?? "").replace(/[−–—]/g, "-");
+const num = v => { const n = parseFloat(minus(v).replace(/[$,\s]/g, "")); return isNaN(n) ? null : n; };
+
+const SPORTS = [["nfl","NFL"],["college-football","College football"],["nba","NBA"],["mens-college-basketball","College basketball"],["nhl","NHL"],["mlb","MLB"],["wnba","WNBA"]];
+const NFL = {cardinals:"ARI",falcons:"ATL",ravens:"BAL",bills:"BUF",panthers:"CAR",bears:"CHI",bengals:"CIN",browns:"CLE",cowboys:"DAL",broncos:"DEN",lions:"DET",packers:"GB",texans:"HOU",colts:"IND",jaguars:"JAX",chiefs:"KC",raiders:"LV",chargers:"LAC",rams:"LAR",dolphins:"MIA",vikings:"MIN",patriots:"NE",saints:"NO",giants:"NYG",jets:"NYJ",eagles:"PHI",steelers:"PIT","49ers":"SF",seahawks:"SEA",buccaneers:"TB",titans:"TEN",commanders:"WSH"};
+const NBA = {hawks:"ATL",celtics:"BOS",nets:"BKN",hornets:"CHA",bulls:"CHI",cavaliers:"CLE",mavericks:"DAL",nuggets:"DEN",pistons:"DET",warriors:"GS",rockets:"HOU",pacers:"IND",clippers:"LAC",lakers:"LAL",grizzlies:"MEM",heat:"MIA",bucks:"MIL",timberwolves:"MIN",pelicans:"NO",knicks:"NY",thunder:"OKC",magic:"ORL","76ers":"PHI",suns:"PHX","trail blazers":"POR",blazers:"POR",kings:"SAC",spurs:"SA",raptors:"TOR",jazz:"UTAH",wizards:"WSH"};
+const COLLEGE = {"notre dame":"ND",texas:"TEX",wisconsin:"WIS",navy:"NAVY",miami:"MIA",georgia:"UGA",alabama:"ALA","ohio state":"OSU",michigan:"MICH","penn state":"PSU",oregon:"ORE",lsu:"LSU",clemson:"CLEM",tennessee:"TENN",oklahoma:"OU",florida:"FLA",usc:"USC",utah:"UTAH",indiana:"IU",ucla:"UCLA",army:"ARMY","texas tech":"TTU","wake forest":"WAKE",duke:"DUKE",kentucky:"UK",kansas:"KU"};
+
+const teamGuess = name => {
+  const n = name.toLowerCase();
+  for (const [k, v] of Object.entries(NFL)) if (n.includes(k)) return {team: v, sport: "nfl"};
+  for (const [k, v] of Object.entries(NBA)) if (n.includes(k)) return {team: v, sport: "nba"};
+  const ck = Object.keys(COLLEGE).sort((a, b) => b.length - a.length).find(k => n.includes(k));
+  if (ck) return {team: COLLEGE[ck], sport: ""};
+  return {team: name.replace(/[^A-Za-z0-9 &]/g, "").trim().split(/\s+/).slice(0, 2).join(" ").toUpperCase().slice(0, 12), sport: ""};
+};
+
+/* ---------- room ---------- */
+let room = "";
+const fromHash = () => { const m = location.hash.match(/room=([A-Za-z0-9_-]{24,64})/); return m ? m[1] : ""; };
+const store = { get: () => { try { return localStorage.getItem("betRoom") || ""; } catch (e) { return ""; } }, set: v => { try { v ? localStorage.setItem("betRoom", v) : localStorage.removeItem("betRoom"); } catch (e) {} } };
+const newCode = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, b => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[b % 64]).join(""); };
+const pairLink = () => location.origin + location.pathname + "#room=" + room;
+function boot() {
+  room = fromHash() || store.get();
+  if (room) { store.set(room); history.replaceState(null, "", location.pathname); }
+  $("noRoom").hidden = !!room; $("app").hidden = !room;
+  if (room) { $("roomCode").textContent = room; loadBets(); }
+}
+$("newRoom").onclick = () => { room = newCode(); store.set(room); boot(); };
+$("unpair").onclick = () => { if ($("unpair").dataset.sure) { store.set(""); room = ""; $("unpair").dataset.sure = ""; $("unpair").textContent = "Unpair this phone"; boot(); } else { $("unpair").dataset.sure = "1"; $("unpair").textContent = "Tap again to unpair"; } };
+$("copyLink").onclick = async () => { try { await navigator.clipboard.writeText(pairLink()); $("copyLink").textContent = "Link copied"; } catch (e) { $("copyLink").textContent = "Couldn't copy"; } setTimeout(() => $("copyLink").textContent = "Copy pairing link", 2000); };
+
+/* ---------- Supabase ---------- */
+const api = (path, opt = {}) => fetch(SUPABASE_URL + "/rest/v1/" + path, {...opt, headers: {apikey: SUPABASE_KEY, "Content-Type": "application/json", "x-room": room, ...(opt.headers || {})}});
+let bets = [];
+async function loadBets() {
+  try {
+    const r = await api("bets?select=*&order=created_at.asc");
+    if (!r.ok) throw new Error(r.status);
+    bets = await r.json(); renderList();
+  } catch (e) { $("list").innerHTML = '<p class="note err" style="margin:0">Couldn\'t load your bets. Check your connection.</p>'; }
+}
+const sportName = s => (SPORTS.find(x => x[0] === s) || [, ""])[1];
+const label = b => b.market === "total" ? `${b.side === "under" ? "Under" : "Over"} ${b.line ?? ""}${b.team ? " · " + b.team : ""}` : b.market === "moneyline" ? `${b.team} ML` : `${b.team} ${b.line > 0 ? "+" : ""}${b.line ?? ""}`;
+function renderList() {
+  if (!bets.length) { $("list").innerHTML = '<p class="note" style="margin:0">Nothing on your TV yet.</p>'; return; }
+  const slips = []; bets.forEach(b => { const s = slips.find(x => x.slip === b.slip); s ? s.legs.push(b) : slips.push({slip: b.slip, legs: [b]}); });
+  $("list").innerHTML = slips.map(s => {
+    const f = s.legs[0], head = f.slip_type === "parlay" ? `${s.legs.length}-leg parlay${f.slip_stake ? " · $" + esc(f.slip_stake) : ""}${f.slip_to_win ? " to win $" + esc(f.slip_to_win) : ""}` : "Straight bet" + (f.stake ? " · $" + esc(f.stake) : "");
+    return `<div class="bet" style="border-top:0"><strong>${head}</strong><button class="small" data-slip="${esc(s.slip)}">Remove</button></div>` + s.legs.map(b => `<div class="bet"><div><div>${esc(label(b))}</div><div class="m">${esc([sportName(b.sport), b.opponent ? "vs " + b.opponent : "", b.odds != null ? (b.odds > 0 ? "+" : "") + b.odds : ""].filter(Boolean).join(" · "))}</div></div></div>`).join("");
+  }).join('<div style="height:10px"></div>');
+}
+$("list").onclick = async e => {
+  const s = e.target.dataset.slip; if (!s) return;
+  if (!e.target.dataset.sure) { e.target.dataset.sure = "1"; e.target.textContent = "Tap to confirm"; return; }
+  e.target.disabled = true;
+  try { const r = await api("bets?slip=eq." + encodeURIComponent(s), {method: "DELETE"}); if (!r.ok) throw 0; loadBets(); } catch (x) { e.target.disabled = false; e.target.textContent = "Try again"; }
+};
+
+/* ---------- slip reading ---------- */
+async function prep(file) {
+  const img = await createImageBitmap(file);
+  const sc = Math.min(2, 2400 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas"); c.width = img.width * sc; c.height = img.height * sc;
+  const x = c.getContext("2d"); x.drawImage(img, 0, 0, c.width, c.height);
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data; let sum = 0;
+  for (let i = 0; i < p.length; i += 4) { const g = .3 * p[i] + .59 * p[i + 1] + .11 * p[i + 2]; p[i] = p[i + 1] = p[i + 2] = g; sum += g; }
+  if (sum / (p.length / 4) < 128) for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = 255 - p[i];
+  x.putImageData(d, 0, 0); return c;
+}
+const ODDS = /(^|\s)([+-]\d{3,5})\s*$/;
+function parse(text) {
+  const raw = minus(text).split(/\n/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const lines = []; raw.forEach(l => { if (/^[+-]\d{3,5}$/.test(l) && lines.length && !ODDS.test(lines[lines.length - 1])) lines[lines.length - 1] += " " + l; else lines.push(l); });
+  const all = lines.join("\n");
+  const money = re => { const m = all.match(re); return m ? num(m[1]) : null; };
+  const stake = money(/(?:wager|stake|risk|bet amount)[^\d$]{0,12}\$?\s*([\d,]+(?:\.\d{2})?)/i);
+  let toWin = money(/to win[^\d$]{0,12}\$?\s*([\d,]+(?:\.\d{2})?)/i);
+  const payout = money(/(?:payout|total return|returns?)[^\d$]{0,12}\$?\s*([\d,]+(?:\.\d{2})?)/i);
+  if (toWin == null && payout != null && stake != null && payout > stake) toWin = +(payout - stake).toFixed(2);
+  const legs = [];
+  lines.forEach(l => {
+    const om = l.match(ODDS); if (!om) return;
+    const odds = parseInt(om[2], 10), pick = l.slice(0, om.index).trim(); if (!pick || /wager|stake|to win|payout|odds|parlay|\bleg\b|\d\s*picks?\b|same game/i.test(pick)) return;
+    const tm = pick.match(/\b(over|under|o|u)\s*(\d{1,3}(?:\.5)?)\b/i);
+    if (tm) { const g = teamGuess(pick.replace(tm[0], "")); legs.push({market: "total", side: /^u/i.test(tm[1]) ? "under" : "over", line: num(tm[2]), odds, team: g.team === pick.replace(tm[0], "").trim().toUpperCase() ? "" : g.team, sport: g.sport, opponent: ""}); return; }
+    const sm = pick.match(/([+-]\d{1,2}(?:\.5)?)\s*$/);
+    const name = sm ? pick.slice(0, sm.index).trim() : pick.replace(/moneyline|ml/ig, "").trim();
+    const g = teamGuess(name);
+    legs.push({market: sm ? "spread" : "moneyline", line: sm ? num(sm[1]) : null, odds, team: g.team, sport: g.sport, side: "", opponent: ""});
+  });
+  const football = /football|ncaaf|nfl|touchdown|1st half/i.test(all), hoops = /basketball|ncaab|nba|points/i.test(all) && !football;
+  legs.forEach(l => { if (!l.sport) l.sport = football ? "college-football" : hoops ? "mens-college-basketball" : ""; });
+  const parlay = /parlay|\d\s*-?\s*leg|\d\s*pick/i.test(all) || legs.length > 1;
+  return {legs: legs.slice(0, 15), stake, toWin, type: parlay ? "parlay" : "straight", raw: lines.join("\n")};
+}
+
+let worker = null;
+$("file").onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  const st = $("st"); st.className = "status"; $("slipForm").hidden = true; $("barBox").hidden = false; $("bar").style.width = "4%";
+  try {
+    st.textContent = "Getting the reader ready…";
+    if (!worker) worker = await Tesseract.createWorker("eng", 1, {logger: m => { if (m.status === "recognizing text") { $("bar").style.width = Math.round(10 + m.progress * 90) + "%"; st.textContent = "Reading your slip… " + Math.round(m.progress * 100) + "%"; } }});
+    const canvas = await prep(file);
+    st.textContent = "Reading your slip…";
+    const {data} = await worker.recognize(canvas);
+    const res = parse(data.text || "");
+    $("barBox").hidden = true;
+    showForm(res);
+    st.className = "status " + (res.legs.length ? "warn" : "err");
+    st.textContent = res.legs.length ? `Found ${res.legs.length} leg${res.legs.length > 1 ? "s" : ""}. Check each field, then send it to your TV.` : "Couldn't find bets in that image. Fill them in below, or try a sharper screenshot.";
+  } catch (x) {
+    $("barBox").hidden = true; st.className = "status err"; st.textContent = "The reader couldn't run. Check your connection, or enter the bet by hand.";
+  }
+};
+
+const sportOpts = v => '<option value="">Choose a sport</option>' + SPORTS.map(([k, n]) => `<option value="${k}"${k === v ? " selected" : ""}>${n}</option>`).join("");
+function legHTML(l, i) {
+  return `<div class="leg" data-i="${i}">
+    <div class="leghead"><span>Leg ${i + 1}</span><button type="button" class="small" data-rm="${i}">Remove</button></div>
+    <div class="grid2">
+      <label>Sport<select data-f="sport">${sportOpts(l.sport)}</select></label>
+      <label>Bet type<select data-f="market">${["spread", "moneyline", "total"].map(m => `<option${m === l.market ? " selected" : ""}>${m}</option>`).join("")}</select></label>
+      <label>Team code<input data-f="team" value="${esc(l.team)}" autocapitalize="characters" placeholder="TEX"></label>
+      <label>Opponent code<input data-f="opponent" value="${esc(l.opponent)}" autocapitalize="characters" placeholder="UGA"></label>
+      <label>Line<input data-f="line" value="${esc(l.line ?? "")}" inputmode="decimal" placeholder="-3.5 or 47.5"></label>
+      <label>Odds<input data-f="odds" value="${esc(l.odds ?? "")}" inputmode="numeric" placeholder="-110"></label>
+      <label>Over or under (totals)<select data-f="side"><option value="">—</option><option value="over"${l.side === "over" ? " selected" : ""}>Over</option><option value="under"${l.side === "under" ? " selected" : ""}>Under</option></select></label>
+    </div></div>`;
+}
+let draft = [];
+const readLegs = () => [...document.querySelectorAll(".leg")].map(el => { const o = {}; el.querySelectorAll("[data-f]").forEach(f => o[f.dataset.f] = f.value.trim()); return o; });
+const drawLegs = () => { $("legs").innerHTML = draft.map(legHTML).join(""); };
+function showForm(res) {
+  draft = res.legs.length ? res.legs : [{market: "spread", sport: "", team: "", opponent: "", line: "", odds: "", side: ""}];
+  $("slipType").value = res.type; $("slipStake").value = res.stake ?? ""; $("slipToWin").value = res.toWin ?? ""; $("raw").textContent = res.raw || "(nothing)";
+  $("formErr").textContent = ""; drawLegs(); $("slipForm").hidden = false; $("slipForm").scrollIntoView({behavior: "smooth", block: "start"});
+}
+$("legs").onclick = e => { const i = e.target.dataset.rm; if (i == null) return; draft = readLegs(); draft.splice(+i, 1); if (!draft.length) draft.push({market: "spread"}); drawLegs(); };
+$("addLeg").onclick = () => { draft = readLegs(); draft.push({market: "spread", sport: draft[0]?.sport || ""}); drawLegs(); };
+$("manual").onclick = () => showForm({legs: [], type: "straight", raw: "Entered by hand"});
+$("discard").onclick = () => { $("slipForm").hidden = true; $("st").textContent = ""; };
+$("slipForm").addEventListener("input", () => $("formErr").textContent = "");
+
+$("slipForm").onsubmit = async e => {
+  e.preventDefault(); const err = $("formErr"); err.className = "status err";
+  const legs = readLegs(), type = $("slipType").value, stake = num($("slipStake").value), toWin = num($("slipToWin").value);
+  for (const [i, l] of legs.entries()) {
+    const n = `Leg ${i + 1}: `;
+    if (!l.sport) return err.textContent = n + "choose a sport.";
+    if (l.market !== "total" && !l.team) return err.textContent = n + "enter the team code, like TEX.";
+    if (l.market !== "moneyline" && num(l.line) == null) return err.textContent = n + "enter the line, like -3.5 or 47.5.";
+    if (l.market === "total" && !l.side) return err.textContent = n + "choose over or under.";
+    if (l.odds && isNaN(parseInt(minus(l.odds), 10))) return err.textContent = n + "odds should look like -110 or +150.";
+  }
+  if (stake == null) return err.textContent = "Enter the stake.";
+  if (type === "straight" && legs.length > 1) return err.textContent = "A straight bet has one leg. Switch to parlay, or remove legs.";
+  const slip = "s" + Date.now() + Math.floor(Math.random() * 1000);
+  const rows = legs.map(l => ({room, slip, slip_type: type, slip_stake: stake, slip_to_win: toWin, sport: l.sport, market: l.market, team: l.team ? l.team.toUpperCase().slice(0, 12) : null, opponent: l.opponent ? l.opponent.toUpperCase().slice(0, 12) : null, side: l.market === "total" ? l.side : null, line: l.market === "moneyline" ? null : num(l.line), odds: l.odds ? parseInt(minus(l.odds), 10) : null, stake: type === "straight" ? stake : null}));
+  $("save").disabled = true; err.className = "status"; err.textContent = "Sending…";
+  try {
+    const r = await api("bets", {method: "POST", body: JSON.stringify(rows)});
+    if (!r.ok) throw new Error(r.status);
+    $("slipForm").hidden = true; $("st").className = "status ok"; $("st").textContent = "Sent. It'll show on your TV in a few seconds."; loadBets();
+  } catch (x) { err.className = "status err"; err.textContent = "Couldn't send it. Check your connection and try again."; }
+  $("save").disabled = false;
+};
+
+boot();
+addEventListener("hashchange", boot);
+}
+</script>
+</body>
+</html>
