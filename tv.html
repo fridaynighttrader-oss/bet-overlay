@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0b0c0b;--panel:#161816;--ink:#eef0ec;--mute:#9aa29a;--line:#2a2e2b;--w:#b8f34a;--cl:#ffb020;--l:#ff5b4f;--n:#7d857c}
+[hidden]{display:none!important}
 *{box-sizing:border-box;margin:0;min-width:0}
 html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font:400 clamp(14px,1.6vw,30px)/1.35 Inter,system-ui,sans-serif;overflow:hidden}
@@ -97,6 +98,7 @@ async function loadBets() {
     const r = await fetch(SUPABASE_URL + "/rest/v1/bets?select=*&order=created_at.asc", {headers: {apikey: SUPABASE_KEY, "x-room": room}});
     if (!r.ok) throw new Error(r.status);
     bets = await r.json(); lastBets = Date.now(); failed = false;
+    if (bets.some(b => PATHS[b.sport] && !scoreboards[b.sport])) await loadScores();
     if (bets.length && !$("pairView").hidden) { $("pairView").hidden = true; }
   } catch (e) { failed = true; }
   $("tvView").hidden = !$("pairView").hidden;
@@ -111,7 +113,15 @@ async function loadScores() {
   hist.push({t: Date.now(), boards: JSON.parse(JSON.stringify(scoreboards))});
   while (hist.length > 60) hist.shift();
 }
-const boardsAt = () => { const c = Date.now() - delay * 1000; let s = hist[0]; for (const h of hist) if (h.t <= c) s = h; return s ? s.boards : {}; };
+const boardsAt = () => {
+  const c = Date.now() - delay * 1000, out = {};
+  for (const sport of Object.keys(scoreboards)) {
+    let pick = null;
+    for (const h of hist) { if (!h.boards[sport]) continue; if (!pick || h.t <= c) pick = h; }
+    if (pick) out[sport] = pick.boards[sport];
+  }
+  return out;
+};
 
 /* match a leg to a game */
 function gameFor(b, boards) {
