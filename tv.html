@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bet Overlay TV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0c0b;--panel:#161816;--ink:#eef0ec;--mute:#9aa29a;--line:#2a2e2b;--w:#b8f34a;--cl:#ffb020;--l:#ff5b4f;--n:#7d857c}
+*{box-sizing:border-box;margin:0;min-width:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:400 clamp(14px,1.6vw,30px)/1.35 Inter,system-ui,sans-serif;overflow:hidden}
+body.overlay{background:transparent}
+.wrap{height:100%;display:grid;grid-template-rows:auto 1fr auto;padding:2.5vw 3vw;gap:1.5vw}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:2vw}
+h1{font:700 3.2vw/1 "Barlow Condensed",sans-serif;letter-spacing:-.01em}
+.meta{color:var(--mute);font-size:1.3vw;white-space:nowrap}
+#slips{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,40vw),1fr));gap:1.6vw;align-content:start;overflow:hidden}
+.slip{background:var(--panel);border-radius:1vw;padding:1.4vw 1.8vw}
+.sh{display:flex;justify-content:space-between;gap:1vw;font-weight:600;font-size:1.6vw}
+.sh i{font-style:normal;white-space:nowrap}
+.pips{display:flex;gap:.5vw;margin:.8vw 0 .6vw}.pip{flex:1;height:.6vw;border-radius:.3vw;background:var(--n)}
+.leg{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) auto;gap:1vw;align-items:baseline;padding:.6vw 0;border-top:1px solid var(--line);font-size:1.5vw}
+.leg b{font-weight:600}.leg .g{color:var(--mute);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.leg i{font-style:normal;white-space:nowrap;text-align:right}
+.w{color:var(--w)}.cl{color:var(--cl)}.l{color:var(--l)}.n{color:var(--n)}
+.pip.w{background:var(--w)}.pip.cl{background:var(--cl)}.pip.l{background:var(--l)}
+footer{display:flex;justify-content:space-between;align-items:center;gap:2vw;color:var(--mute);font-size:1.2vw}
+.qr{display:flex;gap:1vw;align-items:center}.qr .code{background:#fff;padding:.4vw;border-radius:.4vw;width:7vw;height:7vw}.qr .code img,.qr .code canvas{width:100%!important;height:100%!important;display:block}
+.keys{text-align:right}
+.alert{position:fixed;left:50%;top:3vw;transform:translateX(-50%);background:var(--w);color:#122;font:700 3vw/1 "Barlow Condensed",sans-serif;padding:1vw 2.4vw;border-radius:.6vw;opacity:0;transition:opacity .3s;white-space:nowrap}
+.alert.show{opacity:1}.alert.bad{background:var(--l);color:#fff}
+.empty{color:var(--mute);font-size:1.8vw;align-self:center;text-align:center;grid-column:1/-1;padding-top:6vw}
+.pair{height:100%;display:grid;place-items:center;text-align:center;padding:4vw}
+.pair .code{background:#fff;padding:1vw;border-radius:1vw;width:22vw;height:22vw;margin:2vw auto}
+.pair .code img,.pair .code canvas{width:100%!important;height:100%!important}
+body.overlay .wrap{position:fixed;right:2vw;bottom:2vw;width:38vw;height:auto;max-height:80vh;padding:1.2vw 1.4vw;background:rgba(10,11,10,.88);border-radius:1vw;grid-template-rows:auto auto;gap:.8vw}
+body.overlay h1{font-size:1.8vw}body.overlay footer{display:none}body.overlay #slips{grid-template-columns:1fr}
+body.overlay .slip{padding:0;background:none}body.overlay .leg,body.overlay .sh{font-size:1.15vw}body.overlay .meta{font-size:.95vw}
+@media(prefers-reduced-motion:reduce){.alert{transition:none}}
+</style>
+</head>
+<body>
+<div id="pairView" class="pair" hidden><div>
+  <h1>Pair your phone</h1>
+  <div class="code" id="pairQr"></div>
+  <p class="meta" style="white-space:normal">Scan with your phone's camera. Bets you add on the phone will show here.</p>
+</div></div>
+<div id="tvView" class="wrap" hidden>
+  <header><h1>Your bets</h1><span class="meta" id="meta">Connecting…</span></header>
+  <section id="slips"><p class="empty">No bets yet. Scan the code to add a bet slip.</p></section>
+  <footer>
+    <div class="qr"><div class="code" id="qr"></div><div>Scan to add a bet</div></div>
+    <div class="keys" id="keys">Delay 20s · ◀ ▶ to adjust</div>
+  </footer>
+</div>
+<div class="alert" id="alert"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+{
+const SUPABASE_URL = "https://gpmudijdszayfwoisuvk.supabase.co";
+const SUPABASE_KEY = "sb_publishable_vjzJ28LgNrObHnfQ9VTa7A_7gDuFxgg";
+const PHONE_URL = new URL("./", location.href).href;
+const PATHS = {"nfl": "football/nfl", "college-football": "football/college-football?groups=80&limit=300", "nba": "basketball/nba", "mens-college-basketball": "basketball/mens-college-basketball?groups=50&limit=300", "nhl": "hockey/nhl", "mlb": "baseball/mlb", "wnba": "basketball/wnba"};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }};
+const params = new URLSearchParams(location.search);
+if (params.get("mode") === "overlay") document.body.classList.add("overlay");
+
+/* room */
+const newCode = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return Array.from(a, b => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_"[b % 64]).join(""); };
+let room = (location.hash.match(/room=([A-Za-z0-9_-]{24,64})/) || [])[1] || ls.get("betRoom") || "";
+const qr = (el, text) => { el.innerHTML = ""; try { new QRCode(el, {text, width: 320, height: 320, colorDark: "#000", colorLight: "#fff"}); } catch (e) { el.textContent = text; } };
+if (!room) { room = newCode(); ls.set("betRoom", room); $("pairView").hidden = false; qr($("pairQr"), PHONE_URL + "#room=" + room); }
+else { ls.set("betRoom", room); }
+history.replaceState(null, "", location.pathname + location.search);
+const phoneLink = PHONE_URL + "#room=" + room;
+qr($("qr"), phoneLink);
+
+/* delay, adjustable with the remote's arrows */
+let delay = Math.max(0, Math.min(90, +(params.get("delay") ?? ls.get("betDelay") ?? 20) || 0));
+const showDelay = () => { $("keys").textContent = `Delay ${delay}s · ◀ ▶ to adjust`; };
+showDelay();
+addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") { delay = Math.max(0, Math.min(90, delay + (e.key === "ArrowRight" ? 5 : -5))); ls.set("betDelay", delay); showDelay(); render(); }
+  if (e.key === "Enter" || e.key === " ") { const p = $("pairView"); if (!p.hidden) { p.hidden = true; $("tvView").hidden = false; } }
+});
+
+/* data */
+let bets = [], scoreboards = {}, lastBets = 0, lastScores = 0, failed = false;
+const hist = [];
+async function loadBets() {
+  try {
+    const r = await fetch(SUPABASE_URL + "/rest/v1/bets?select=*&order=created_at.asc", {headers: {apikey: SUPABASE_KEY, "x-room": room}});
+    if (!r.ok) throw new Error(r.status);
+    bets = await r.json(); lastBets = Date.now(); failed = false;
+    if (bets.length && !$("pairView").hidden) { $("pairView").hidden = true; }
+  } catch (e) { failed = true; }
+  $("tvView").hidden = !$("pairView").hidden;
+}
+async function loadScores() {
+  const sports = [...new Set(bets.map(b => b.sport).filter(s => PATHS[s]))];
+  await Promise.all(sports.map(async s => {
+    const [p, q] = PATHS[s].split("?");
+    try { const r = await fetch("https://site.api.espn.com/apis/site/v2/sports/" + p + "/scoreboard" + (q ? "?" + q : "")); if (r.ok) scoreboards[s] = (await r.json()).events || []; } catch (e) {}
+  }));
+  lastScores = Date.now();
+  hist.push({t: Date.now(), boards: JSON.parse(JSON.stringify(scoreboards))});
+  while (hist.length > 60) hist.shift();
+}
+const boardsAt = () => { const c = Date.now() - delay * 1000; let s = hist[0]; for (const h of hist) if (h.t <= c) s = h; return s ? s.boards : {}; };
+
+/* match a leg to a game */
+function gameFor(b, boards) {
+  const evs = boards[b.sport] || [];
+  const T = (b.team || "").toUpperCase(), O = (b.opponent || "").toUpperCase();
+  for (const ev of evs) {
+    const c = ev.competitions?.[0]; if (!c) continue;
+    const ab = c.competitors.map(x => (x.team?.abbreviation || "").toUpperCase());
+    if ((T && ab.includes(T) && (!O || ab.includes(O))) || (!T && O && ab.includes(O))) {
+      const me = c.competitors.find(x => x.team.abbreviation.toUpperCase() === (T || O)), op = c.competitors.find(x => x !== me);
+      return {state: ev.status.type.state, detail: ev.status.type.shortDetail, us: +me.score || 0, them: +op.score || 0, usAb: me.team.abbreviation, themAb: op.team.abbreviation};
+    }
+  }
+  return null;
+}
+function grade(b, g) {
+  if (!g) return ["Game not on today's board", "n"];
+  if (g.state === "pre") return ["Starts " + g.detail.replace(/^\d+\/\d+ - /, ""), "n"];
+  const done = g.state === "post";
+  if (b.market === "total") {
+    const tot = g.us + g.them, ln = +b.line, over = b.side !== "under", m = over ? tot - ln : ln - tot;
+    if (done) return m > 0 ? ["Won", "w"] : m === 0 ? ["Push", "n"] : ["Lost", "l"];
+    if (over) return m > 0 ? [`Over by ${+m.toFixed(1)}`, "w"] : [`Needs ${Math.ceil(-m)}`, -m <= 7 ? "cl" : "l"];
+    return m > 0 ? [`Under by ${+m.toFixed(1)}`, m <= 7 ? "cl" : "w"] : [`Over by ${+(-m).toFixed(1)}`, "l"];
+  }
+  const m = g.us - g.them + (b.market === "spread" ? +b.line || 0 : 0), close = b.sport && /basketball/.test(PATHS[b.sport] || "") ? 4 : 3;
+  if (done) return m > 0 ? ["Won", "w"] : m === 0 ? ["Push", "n"] : ["Lost", "l"];
+  if (b.market === "moneyline") return m > 0 ? [`Up ${m}`, m <= close ? "cl" : "w"] : m === 0 ? ["Tied", "cl"] : [`Down ${-m}`, -m <= close * 2 ? "cl" : "l"];
+  return m > 0 ? [`Covering by ${+m.toFixed(1)}`, m <= close ? "cl" : "w"] : [`Short ${+(-m).toFixed(1)}`, -m <= close ? "cl" : "l"];
+}
+const label = b => b.market === "total" ? `${b.side === "under" ? "Under" : "Over"} ${b.line}${b.team ? " " + b.team : ""}` : b.market === "moneyline" ? `${b.team} ML` : `${b.team} ${b.line > 0 ? "+" : ""}${b.line}`;
+const dec = o => !o ? 1 : o < 0 ? 1 + 100 / -o : 1 + o / 100;
+const money = n => "$" + (+n).toFixed(2);
+
+/* render */
+const prev = {}; let alertT;
+const flash = (msg, bad) => { const a = $("alert"); a.textContent = msg; a.className = "alert show" + (bad ? " bad" : ""); clearTimeout(alertT); alertT = setTimeout(() => a.className = "alert", 5000); };
+function render() {
+  const boards = boardsAt();
+  const slips = []; bets.forEach(b => { const s = slips.find(x => x.slip === b.slip); s ? s.legs.push(b) : slips.push({slip: b.slip, legs: [b]}); });
+  if (!slips.length) { $("slips").innerHTML = '<p class="empty">No bets yet. Scan the code to add a bet slip.</p>'; }
+  else $("slips").innerHTML = slips.map(S => {
+    const legs = S.legs.map(b => { const g = gameFor(b, boards), [t, c] = grade(b, g); return {b, g, t, c}; });
+    const f = S.legs[0], parlay = f.slip_type === "parlay" || legs.length > 1;
+    const stake = +f.slip_stake || +f.stake || 0;
+    const win = +f.slip_to_win || (stake ? stake * S.legs.reduce((p, b) => p * dec(b.odds), 1) - stake : 0);
+    const ok = legs.filter(x => x.c === "w" || x.t === "Won" || (x.c === "cl" && /^(Covering|Up|Over by|Under by)/.test(x.t))).length;
+    const lost = legs.some(x => x.t === "Lost"), won = legs.every(x => x.t === "Won");
+    const head = won ? `<i class="w">Won ${money(win)}</i>` : lost ? `<i class="l">Lost</i>` : legs.every(x => x.c === "n" && x.t.startsWith("Starts")) ? `<i class="n">Not started</i>` : `<i class="${ok === legs.length ? "w" : ok >= legs.length - 1 ? "cl" : "l"}">${ok} of ${legs.length} on track</i>`;
+    const title = parlay ? `${legs.length}-leg parlay${stake ? " · " + money(stake) : ""}${win ? " to win " + money(win) : ""}` : `${esc(label(f))}${stake ? " · " + money(stake) : ""}`;
+    const rows = legs.map(x => `<div class="leg"><b>${esc(label(x.b))}</b><span class="g">${x.g ? esc(`${x.g.usAb} ${x.g.us}–${x.g.them} ${x.g.themAb} · ${x.g.detail}`) : ""}</span><i class="${x.c}">${esc(x.t)}</i></div>`).join("");
+    legs.forEach(x => { const k = prev[x.b.id]; if (k && k !== x.c && (x.c === "w" || x.c === "l")) flash(`${label(x.b)}: ${x.t}`, x.c === "l"); prev[x.b.id] = x.c; });
+    const pk = "s" + S.slip, st = won ? "won" : lost ? "lost" : ""; if (parlay && st && prev[pk] !== undefined && prev[pk] !== st) flash(st === "won" ? "Parlay hits!" : "Parlay busted", st === "lost"); prev[pk] = st;
+    return `<article class="slip"><div class="sh"><span>${title}</span>${head}</div>${parlay ? `<div class="pips">${legs.map(x => `<span class="pip ${x.c}"></span>`).join("")}</div>` : ""}${rows}</article>`;
+  }).join("");
+  const age = lastScores ? Math.round((Date.now() - lastScores) / 1000) : null;
+  $("meta").textContent = failed ? "Can't reach your bets. Retrying…" : `Scores from ESPN${age != null ? ` · updated ${age}s ago` : ""} · ${new Date().toLocaleTimeString([], {hour: "numeric", minute: "2-digit"})}`;
+}
+
+/* loop */
+(async () => {
+  await loadBets(); await loadScores(); render();
+  setInterval(async () => { await loadBets(); render(); }, 10000);
+  setInterval(async () => { await loadScores(); render(); }, 20000);
+  setInterval(render, 5000);
+})();
+}
+</script>
+</body>
+</html>
