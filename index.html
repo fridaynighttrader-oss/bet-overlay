@@ -74,7 +74,8 @@ pre{white-space:pre-wrap;font-size:12px;color:var(--mute);max-height:200px;overf
     <h2>Pairing</h2>
     <p class="note">This phone and your TV share a private room code. Anyone with the code can see and add bets in it, so keep it to yourself.</p>
     <div class="code" id="roomCode"></div>
-    <div class="btns"><button class="small" id="copyLink">Copy pairing link</button><button class="small" id="unpair">Unpair this phone</button></div>
+    <div class="btns"><button class="small" id="copyTv">Copy TV link</button><button class="small" id="copyLink">Copy pairing link</button><button class="small" id="unpair">Unpair this phone</button></div>
+    <p class="note" style="margin-top:10px">Open the TV link on the screen you watch on to see these bets graded live.</p>
   </div>
 </main>
 
@@ -116,6 +117,7 @@ function boot() {
 }
 $("newRoom").onclick = () => { room = newCode(); store.set(room); boot(); };
 $("unpair").onclick = () => { if ($("unpair").dataset.sure) { store.set(""); room = ""; $("unpair").dataset.sure = ""; $("unpair").textContent = "Unpair this phone"; boot(); } else { $("unpair").dataset.sure = "1"; $("unpair").textContent = "Tap again to unpair"; } };
+$("copyTv").onclick = async () => { const t = location.origin + location.pathname.replace(/[^/]*$/, "") + "tv.html#room=" + room; try { await navigator.clipboard.writeText(t); $("copyTv").textContent = "TV link copied"; } catch (e) { $("copyTv").textContent = "Couldn't copy"; } setTimeout(() => $("copyTv").textContent = "Copy TV link", 2000); };
 $("copyLink").onclick = async () => { try { await navigator.clipboard.writeText(pairLink()); $("copyLink").textContent = "Link copied"; } catch (e) { $("copyLink").textContent = "Couldn't copy"; } setTimeout(() => $("copyLink").textContent = "Copy pairing link", 2000); };
 
 /* ---------- Supabase ---------- */
